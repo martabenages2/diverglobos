@@ -82,7 +82,8 @@ PAGES = [
 def url(path=""):
     if not SITE_URL:
         return ""
-    return SITE_URL + "/" + ("" if path == "index.html" else path)
+    # Cloudflare Pages sirve las páginas sin ".html" (creaciones.html -> /creaciones)
+    return SITE_URL + "/" + ("" if path == "index.html" else path.removesuffix(".html"))
 
 
 def icon(name, cls="icon"):
