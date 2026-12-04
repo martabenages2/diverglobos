@@ -1,4 +1,14 @@
+/* =========================================================
+   DIVERGLOBOS · INTERACCIÓN Y ANIMACIONES
+   Un solo archivo para todas las páginas: cada bloque
+   comprueba si su sección existe antes de activarse.
+   ========================================================= */
+
 document.addEventListener("DOMContentLoaded", () => {
+
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const supportsObserver = "IntersectionObserver" in window;
+
 
     // =================================
     // MENÚ PARA MÓVILES
@@ -8,37 +18,372 @@ document.addEventListener("DOMContentLoaded", () => {
     const mainNav = document.getElementById("main-nav");
 
     if (menuToggle && mainNav) {
+        const setMenu = (open) => {
+            mainNav.classList.toggle("is-open", open);
+            menuToggle.setAttribute("aria-expanded", String(open));
+            menuToggle.setAttribute("aria-label", open ? "Cerrar menú" : "Abrir menú");
+        };
 
         menuToggle.addEventListener("click", () => {
-            const isOpen = mainNav.classList.toggle("is-open");
-
-            menuToggle.setAttribute("aria-expanded", String(isOpen));
-            menuToggle.setAttribute(
-                "aria-label",
-                isOpen ? "Cerrar menú" : "Abrir menú"
-            );
+            setMenu(!mainNav.classList.contains("is-open"));
         });
 
         mainNav.querySelectorAll("a").forEach((link) => {
-            link.addEventListener("click", () => {
-                mainNav.classList.remove("is-open");
-                menuToggle.setAttribute("aria-expanded", "false");
-                menuToggle.setAttribute("aria-label", "Abrir menú");
-            });
+            link.addEventListener("click", () => setMenu(false));
         });
 
         document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape") {
-                mainNav.classList.remove("is-open");
-                menuToggle.setAttribute("aria-expanded", "false");
-                menuToggle.setAttribute("aria-label", "Abrir menú");
+            if (event.key === "Escape" && mainNav.classList.contains("is-open")) {
+                setMenu(false);
+                menuToggle.focus();
+            }
+        });
+
+        document.addEventListener("click", (event) => {
+            if (
+                mainNav.classList.contains("is-open") &&
+                !mainNav.contains(event.target) &&
+                !menuToggle.contains(event.target)
+            ) {
+                setMenu(false);
             }
         });
     }
 
 
     // =================================
-    // CARRUSEL DE FOTOGRAFÍAS
+    // CABECERA: SOMBRA AL BAJAR
+    // =================================
+
+    const header = document.getElementById("site-header");
+
+    if (header) {
+        const onScroll = () => header.classList.toggle("is-scrolled", window.scrollY > 16);
+
+        onScroll();
+        window.addEventListener("scroll", onScroll, { passive: true });
+    }
+
+
+    // =================================
+    // PAUSAR ANIMACIONES FUERA DE PANTALLA
+    // (globos, sello giratorio y formas)
+    // =================================
+
+    if (supportsObserver) {
+        const pausable = document.querySelectorAll("[data-pause-offscreen]");
+
+        const pauseObserver = new IntersectionObserver((entries) => {
+            entries.forEach((entry) => {
+                entry.target.classList.toggle("is-paused", !entry.isIntersecting);
+            });
+        });
+
+        pausable.forEach((element) => pauseObserver.observe(element));
+    }
+
+
+    // =================================
+    // GLOBOS LIGADOS AL SCROLL
+    // data-scroll="enter": los globos suben desde abajo al entrar la sección.
+    // data-scroll="leave": el ramo de la portada se va volando al bajar.
+    // =================================
+
+    const scrollItems = Array.from(document.querySelectorAll("[data-scroll]"));
+
+    if (scrollItems.length && !reduceMotion.matches) {
+        const visible = new Set();
+        let ticking = false;
+
+        const clamp = (value) => Math.max(0, Math.min(1, value));
+
+        function updateScroll() {
+            ticking = false;
+
+            const vh = window.innerHeight;
+
+            visible.forEach((element) => {
+                const rect = element.getBoundingClientRect();
+                const mode = element.dataset.scroll;
+
+                const progress = mode === "leave"
+                    ? clamp(-rect.top / (rect.height * 0.9))
+                    : clamp((vh - rect.top) / (vh * 0.75 + rect.height * 0.35));
+
+                element.style.setProperty("--p", progress.toFixed(4));
+            });
+        }
+
+        const requestUpdate = () => {
+            if (!ticking) {
+                ticking = true;
+                requestAnimationFrame(updateScroll);
+            }
+        };
+
+        if (supportsObserver) {
+            const scrollObserver = new IntersectionObserver((entries) => {
+                entries.forEach((entry) => {
+                    entry.isIntersecting ? visible.add(entry.target) : visible.delete(entry.target);
+                });
+                requestUpdate();
+            }, { rootMargin: "20% 0px 20% 0px" });
+
+            scrollItems.forEach((element) => scrollObserver.observe(element));
+        } else {
+            scrollItems.forEach((element) => visible.add(element));
+        }
+
+        window.addEventListener("scroll", requestUpdate, { passive: true });
+        window.addEventListener("resize", requestUpdate);
+        requestUpdate();
+    }
+
+
+    // =================================
+    // GLOBOS: EXPLOTAN AL HACER CLIC
+    // =================================
+
+    function popBalloon(balloon) {
+        if (balloon.dataset.popped) {
+            return;
+        }
+
+        balloon.dataset.popped = "true";
+
+        const shape = balloon.querySelector("svg");
+        const gentle = reduceMotion.matches;
+
+        shape.animate(
+            gentle
+                ? [{ opacity: 1 }, { opacity: 0 }]
+                : [
+                    { opacity: 1, scale: "1" },
+                    { opacity: 1, scale: "1.18", offset: 0.6 },
+                    { opacity: 0, scale: "1.3" }
+                ],
+            { duration: gentle ? 200 : 140, easing: "ease-out", fill: "forwards" }
+        );
+
+        if (!gentle) {
+            const pieces = 9;
+
+            for (let index = 0; index < pieces; index++) {
+                const bit = document.createElement("span");
+                const angle = (index / pieces) * Math.PI * 2 + Math.random() * 0.4;
+                const distance = 36 + Math.random() * 28;
+
+                bit.className = "pop-bit";
+                balloon.appendChild(bit);
+
+                bit.animate(
+                    [
+                        { transform: "translate(0, 0) scale(1)", opacity: 1 },
+                        {
+                            transform: `translate(${Math.cos(angle) * distance}px, ${Math.sin(angle) * distance + 20}px) scale(0.3)`,
+                            opacity: 0
+                        }
+                    ],
+                    { duration: 520 + Math.random() * 220, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+                ).finished.then(() => bit.remove());
+            }
+        }
+
+        // Se vuelve a inflar al rato
+        window.setTimeout(() => {
+            shape.animate(
+                gentle
+                    ? [{ opacity: 0 }, { opacity: 1 }]
+                    : [
+                        { opacity: 0, scale: "0.2" },
+                        { opacity: 1, scale: "1.06", offset: 0.7 },
+                        { opacity: 1, scale: "1" }
+                    ],
+                { duration: gentle ? 300 : 700, easing: "cubic-bezier(0.16, 1, 0.3, 1)", fill: "forwards" }
+            ).finished.then(() => {
+                shape.getAnimations().forEach((animation) => {
+                    if (!(animation instanceof CSSAnimation)) {
+                        animation.cancel();
+                    }
+                });
+
+                delete balloon.dataset.popped;
+            });
+        }, 2200);
+    }
+
+    document.querySelectorAll(".bouquet .balloon, .rising .balloon").forEach((balloon) => {
+        balloon.addEventListener("click", () => popBalloon(balloon));
+    });
+
+
+    // =================================
+    // APARICIÓN AL HACER SCROLL
+    // Todo es visible por defecto; solo se esconde lo que aún
+    // está por debajo de la pantalla cuando el script funciona.
+    // =================================
+
+    const revealItems = Array.from(document.querySelectorAll("[data-reveal]"));
+    const doodles = Array.from(document.querySelectorAll(".doodle[data-draw]"));
+
+    if (supportsObserver && (revealItems.length || doodles.length)) {
+
+        revealItems.forEach((item) => {
+            if (item.dataset.reveal === "sticker" || item.dataset.reveal === "stagger") {
+                const siblings = Array.from(item.parentElement.children);
+                const position = Math.min(siblings.indexOf(item), 5);
+
+                item.style.setProperty("--delay", `${position * 0.08}s`);
+            }
+        });
+
+        const revealObserver = new IntersectionObserver((entries, observer) => {
+            entries.forEach((entry) => {
+                if (entry.isIntersecting) {
+                    const target = entry.target;
+
+                    target.classList.remove("is-pending");
+                    observer.unobserve(target);
+
+                    // Quitar el retraso escalonado para que el hover responda al momento
+                    window.setTimeout(() => target.style.removeProperty("--delay"), 1400);
+                }
+            });
+        }, { rootMargin: "0px 0px -10% 0px", threshold: 0.1 });
+
+        [...revealItems, ...doodles].forEach((item) => {
+            const isDoodle = item.classList.contains("doodle");
+            const belowFold = item.getBoundingClientRect().top > window.innerHeight * 0.92;
+
+            // Los dibujos de la parte de arriba también se dibujan al cargar
+            if (belowFold || isDoodle) {
+                item.classList.add("is-pending");
+                revealObserver.observe(item);
+            }
+        });
+
+        document.documentElement.classList.add("has-reveal");
+    }
+
+
+    // =================================
+    // VISOR DE FOTOS AMPLIADAS
+    // Cualquier [data-gallery] con botones .photo-tile
+    // =================================
+
+    const lightbox = document.getElementById("lightbox");
+    const lightboxImage = document.getElementById("lightbox-image");
+    const lightboxCaption = document.getElementById("lightbox-caption");
+
+    let activeTiles = [];
+    let lightboxIndex = 0;
+    let lightboxOrigin = null;
+    let onLightboxClose = null;
+
+    const canTransition = () =>
+        typeof document.startViewTransition === "function" && !reduceMotion.matches;
+
+    function showInLightbox(index) {
+        lightboxIndex = (index + activeTiles.length) % activeTiles.length;
+
+        const tile = activeTiles[lightboxIndex];
+        const thumb = tile.querySelector("img");
+
+        lightboxImage.src = tile.dataset.full || thumb.currentSrc || thumb.src;
+        lightboxImage.alt = thumb.alt;
+        lightboxCaption.textContent =
+            `${tile.dataset.caption || thumb.alt} · ${lightboxIndex + 1} de ${activeTiles.length}`;
+    }
+
+    function openLightbox(tiles, index, closeCallback) {
+        activeTiles = tiles;
+        onLightboxClose = closeCallback || null;
+
+        const thumb = tiles[index].querySelector("img");
+
+        showInLightbox(index);
+        lightboxOrigin = tiles[index];
+
+        if (!canTransition()) {
+            lightbox.classList.remove("has-vt");
+            lightbox.showModal();
+            return;
+        }
+
+        lightbox.classList.add("has-vt");
+        thumb.style.viewTransitionName = "gallery-photo";
+
+        document.startViewTransition(() => {
+            thumb.style.viewTransitionName = "";
+            lightboxImage.style.viewTransitionName = "gallery-photo";
+            lightbox.showModal();
+        }).finished.finally(() => {
+            lightboxImage.style.viewTransitionName = "";
+        });
+    }
+
+    function closeLightbox() {
+        if (!lightbox.open) {
+            return;
+        }
+
+        const tile = activeTiles[lightboxIndex];
+
+        if (onLightboxClose) {
+            onLightboxClose(lightboxIndex);
+        }
+
+        const thumb = tile.querySelector("img");
+        const tileVisible = tile.offsetParent !== null;
+
+        if (!canTransition() || !tileVisible) {
+            lightbox.close();
+            (tileVisible ? tile : lightboxOrigin).focus({ preventScroll: true });
+            return;
+        }
+
+        lightboxImage.style.viewTransitionName = "gallery-photo";
+
+        document.startViewTransition(() => {
+            lightboxImage.style.viewTransitionName = "";
+            thumb.style.viewTransitionName = "gallery-photo";
+            lightbox.close();
+        }).finished.finally(() => {
+            thumb.style.viewTransitionName = "";
+            tile.focus({ preventScroll: true });
+        });
+    }
+
+    if (lightbox && lightboxImage) {
+        document.getElementById("lightbox-close").addEventListener("click", closeLightbox);
+        document.getElementById("lightbox-prev").addEventListener("click", () => showInLightbox(lightboxIndex - 1));
+        document.getElementById("lightbox-next").addEventListener("click", () => showInLightbox(lightboxIndex + 1));
+
+        lightbox.addEventListener("cancel", (event) => {
+            event.preventDefault();
+            closeLightbox();
+        });
+
+        lightbox.addEventListener("click", (event) => {
+            if (event.target === lightbox) {
+                closeLightbox();
+            }
+        });
+
+        lightbox.addEventListener("keydown", (event) => {
+            if (event.key === "ArrowLeft") {
+                showInLightbox(lightboxIndex - 1);
+            }
+
+            if (event.key === "ArrowRight") {
+                showInLightbox(lightboxIndex + 1);
+            }
+        });
+    }
+
+
+    // =================================
+    // CARRUSEL (página de inicio)
     // =================================
 
     const viewport = document.getElementById("gallery-viewport");
@@ -47,196 +392,297 @@ document.addEventListener("DOMContentLoaded", () => {
     const nextButton = document.getElementById("gallery-next");
     const dotsContainer = document.getElementById("gallery-dots");
 
-    if (
-        viewport &&
-        track &&
-        previousButton &&
-        nextButton &&
-        dotsContainer
-    ) {
-        const items = Array.from(track.querySelectorAll(".gallery-item"));
+    if (viewport && track && previousButton && nextButton && dotsContainer) {
+        const items = Array.from(track.querySelectorAll(".photo-tile"));
 
         let currentIndex = 0;
-        let visibleItems = 1;
         let maxIndex = 0;
         let itemStep = 0;
+        let visibleItems = 1;
 
-        // Número de fotografías visibles según el tamaño de pantalla
-        function getVisibleItems() {
-            if (window.innerWidth <= 700) {
-                return 1;
-            }
+        function measure() {
+            const viewportWidth = viewport.clientWidth;
+            const itemWidth = items[0].getBoundingClientRect().width;
+            const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
 
-            if (window.innerWidth <= 950) {
-                return 2;
-            }
-
-            return 3;
-        }
-
-        // Calcular las medidas y el límite del carrusel
-        function calculateGallery() {
-            visibleItems = getVisibleItems();
-
+            itemStep = itemWidth + gap;
+            visibleItems = Math.max(1, Math.floor((viewportWidth + gap) / itemStep + 0.05));
             maxIndex = Math.max(0, items.length - visibleItems);
+            currentIndex = Math.min(currentIndex, maxIndex);
 
-            // Asegurarnos de que el índice nunca salga de los límites
-            currentIndex = Math.max(
-                0,
-                Math.min(currentIndex, maxIndex)
-            );
-
-            if (items.length > 0) {
-                const itemWidth = items[0].getBoundingClientRect().width;
-                const styles = window.getComputedStyle(track);
-                const gap = parseFloat(styles.columnGap) || 0;
-
-                itemStep = itemWidth + gap;
-            } else {
-                itemStep = 0;
-            }
-
-            createDots();
-            updateGallery();
+            buildDots();
+            update();
         }
 
-        // Crear un punto por cada posición disponible
-        function createDots() {
+        function buildDots() {
             dotsContainer.innerHTML = "";
 
-            const numberOfDots = maxIndex + 1;
-
-            for (let index = 0; index < numberOfDots; index++) {
+            for (let index = 0; index <= maxIndex; index++) {
                 const dot = document.createElement("button");
 
                 dot.type = "button";
                 dot.className = "gallery-dot";
-                dot.setAttribute(
-                    "aria-label",
-                    `Mostrar fotografías desde la posición ${index + 1}`
-                );
-
-                dot.addEventListener("click", () => {
-                    goToIndex(index);
-                });
-
+                dot.setAttribute("aria-label", `Ir a la foto ${index + 1}`);
+                dot.addEventListener("click", () => goTo(index));
                 dotsContainer.appendChild(dot);
             }
         }
 
-        // Actualizar la posición, los puntos y las flechas
-        function updateGallery() {
+        function update() {
+            currentIndex = Math.max(0, Math.min(currentIndex, maxIndex));
+            track.style.transform = `translateX(${-currentIndex * itemStep}px)`;
 
-            // Volver a limitar el índice antes de mover la galería
-            currentIndex = Math.max(
-                0,
-                Math.min(currentIndex, maxIndex)
-            );
-
-            track.style.transform =
-                `translateX(-${currentIndex * itemStep}px)`;
-
-            // Desactivar las flechas cuando no se puede avanzar
             previousButton.disabled = currentIndex === 0;
             nextButton.disabled = currentIndex >= maxIndex;
 
-            previousButton.setAttribute(
-                "aria-disabled",
-                String(previousButton.disabled)
-            );
+            items.forEach((item, index) => {
+                const visible = index >= currentIndex && index < currentIndex + visibleItems;
+                item.tabIndex = visible ? 0 : -1;
+            });
 
-            nextButton.setAttribute(
-                "aria-disabled",
-                String(nextButton.disabled)
-            );
-
-            // Actualizar los puntos indicadores
-            const dots = dotsContainer.querySelectorAll(".gallery-dot");
-
-            dots.forEach((dot, index) => {
+            dotsContainer.querySelectorAll(".gallery-dot").forEach((dot, index) => {
                 const active = index === currentIndex;
 
                 dot.classList.toggle("active", active);
-
-                if (active) {
-                    dot.setAttribute("aria-current", "true");
-                } else {
-                    dot.removeAttribute("aria-current");
-                }
+                active ? dot.setAttribute("aria-current", "true") : dot.removeAttribute("aria-current");
             });
         }
 
-        // Ir a una posición válida sin superar los extremos
-        function goToIndex(index) {
-            currentIndex = Math.max(
-                0,
-                Math.min(index, maxIndex)
-            );
-
-            updateGallery();
+        function goTo(index) {
+            currentIndex = Math.max(0, Math.min(index, maxIndex));
+            update();
         }
 
-        // Flecha anterior
-        previousButton.addEventListener("click", () => {
-            if (currentIndex <= 0) {
-                updateGallery();
-                return;
-            }
-
-            goToIndex(currentIndex - 1);
-        });
-
-        // Flecha siguiente
-        nextButton.addEventListener("click", () => {
-            if (currentIndex >= maxIndex) {
-                updateGallery();
-                return;
-            }
-
-            goToIndex(currentIndex + 1);
-        });
-
-        // Navegación mediante las flechas del teclado
-        viewport.setAttribute("tabindex", "0");
-        viewport.setAttribute(
-            "aria-label",
-            "Galería de fotografías. Usa las flechas del teclado para navegar."
-        );
+        previousButton.addEventListener("click", () => goTo(currentIndex - 1));
+        nextButton.addEventListener("click", () => goTo(currentIndex + 1));
 
         viewport.addEventListener("keydown", (event) => {
             if (event.key === "ArrowLeft") {
                 event.preventDefault();
-                goToIndex(currentIndex - 1);
+                goTo(currentIndex - 1);
             }
 
             if (event.key === "ArrowRight") {
                 event.preventDefault();
-                goToIndex(currentIndex + 1);
+                goTo(currentIndex + 1);
             }
         });
 
-        // Recalcular al cambiar el tamaño de la ventana
+        // Arrastrar con el dedo o el ratón
+        let startX = 0;
+        let startY = 0;
+        let distance = 0;
+        let dragging = false;
+        let locked = false;
+        let suppressClick = false;
+
+        viewport.addEventListener("pointerdown", (event) => {
+            if (event.button !== 0) {
+                return;
+            }
+
+            dragging = true;
+            locked = false;
+            suppressClick = false;
+            distance = 0;
+            startX = event.clientX;
+            startY = event.clientY;
+        });
+
+        viewport.addEventListener("pointermove", (event) => {
+            if (!dragging) {
+                return;
+            }
+
+            const dx = event.clientX - startX;
+            const dy = event.clientY - startY;
+
+            if (!locked) {
+                if (Math.abs(dx) < 6 && Math.abs(dy) < 6) {
+                    return;
+                }
+
+                if (Math.abs(dy) > Math.abs(dx)) {
+                    dragging = false;
+                    return;
+                }
+
+                locked = true;
+                track.classList.add("is-dragging");
+                viewport.setPointerCapture(event.pointerId);
+            }
+
+            distance = dx;
+
+            const atEdge = (currentIndex === 0 && dx > 0) || (currentIndex === maxIndex && dx < 0);
+
+            track.style.transform =
+                `translateX(${-currentIndex * itemStep + (atEdge ? dx * 0.3 : dx)}px)`;
+        });
+
+        function endDrag() {
+            if (!dragging) {
+                return;
+            }
+
+            dragging = false;
+            track.classList.remove("is-dragging");
+
+            if (!locked) {
+                return;
+            }
+
+            suppressClick = Math.abs(distance) > 6;
+
+            const threshold = Math.min(70, itemStep * 0.2);
+            const steps = Math.max(1, Math.round(Math.abs(distance) / itemStep));
+
+            if (distance < -threshold) {
+                goTo(currentIndex + steps);
+            } else if (distance > threshold) {
+                goTo(currentIndex - steps);
+            } else {
+                update();
+            }
+        }
+
+        viewport.addEventListener("pointerup", endDrag);
+        viewport.addEventListener("pointercancel", endDrag);
+        viewport.addEventListener("dragstart", (event) => event.preventDefault());
+
+        // Al cerrar el visor, el carrusel se coloca en la foto vista
+        const bringIntoView = (index) => {
+            if (index < currentIndex || index >= currentIndex + visibleItems) {
+                track.classList.add("is-dragging");
+                goTo(Math.min(index, maxIndex));
+                void track.offsetWidth;
+                track.classList.remove("is-dragging");
+            }
+        };
+
+        items.forEach((item, index) => {
+            item.addEventListener("click", (event) => {
+                if (suppressClick) {
+                    event.preventDefault();
+                    suppressClick = false;
+                    return;
+                }
+
+                if (lightbox) {
+                    openLightbox(items, index, bringIntoView);
+                }
+            });
+        });
+
         let resizeTimer;
 
         window.addEventListener("resize", () => {
             clearTimeout(resizeTimer);
-
-            resizeTimer = setTimeout(() => {
-                calculateGallery();
-            }, 100);
+            resizeTimer = setTimeout(measure, 100);
         });
 
-        // Inicializar el carrusel
-        calculateGallery();
-
-        // Recalcular cuando las imágenes hayan terminado de cargar
-        window.addEventListener("load", calculateGallery);
+        measure();
+        window.addEventListener("load", measure);
     }
 
 
     // =================================
-    // AÑO AUTOMÁTICO DEL PIE DE PÁGINA
+    // REJILLAS CON VISOR (creaciones, temáticas)
     // =================================
+
+    document.querySelectorAll("[data-gallery='grid']").forEach((grid) => {
+        const tiles = () => Array.from(grid.querySelectorAll(".photo-tile:not([hidden])"));
+
+        grid.addEventListener("click", (event) => {
+            const tile = event.target.closest(".photo-tile");
+
+            if (!tile || !lightbox) {
+                return;
+            }
+
+            const list = tiles();
+            openLightbox(list, list.indexOf(tile));
+        });
+    });
+
+
+    // =================================
+    // FILTROS DE CREACIONES
+    // =================================
+
+    const filterButtons = Array.from(document.querySelectorAll(".filter"));
+    const filterGrid = document.getElementById("photo-grid");
+
+    if (filterButtons.length && filterGrid) {
+        const tiles = Array.from(filterGrid.querySelectorAll(".photo-tile"));
+        const status = document.getElementById("filter-status");
+
+        // Número de fotos en cada filtro
+        filterButtons.forEach((button) => {
+            const value = button.dataset.filter;
+            const total = value === "todas"
+                ? tiles.length
+                : tiles.filter((tile) => tile.dataset.category === value).length;
+
+            const count = document.createElement("span");
+            count.className = "count";
+            count.textContent = total;
+            button.appendChild(count);
+        });
+
+        function applyFilter(value) {
+            filterButtons.forEach((button) => {
+                button.setAttribute("aria-pressed", String(button.dataset.filter === value));
+            });
+
+            let shown = 0;
+
+            tiles.forEach((tile) => {
+                const match = value === "todas" || tile.dataset.category === value;
+                tile.hidden = !match;
+                shown += match ? 1 : 0;
+            });
+
+            if (status) {
+                status.textContent = `Mostrando ${shown} ${shown === 1 ? "decoración" : "decoraciones"}`;
+            }
+        }
+
+        filterButtons.forEach((button) => {
+            button.addEventListener("click", () => {
+                const value = button.dataset.filter;
+
+                if (!canTransition()) {
+                    applyFilter(value);
+                    return;
+                }
+
+                // Cada foto se desliza a su nuevo sitio
+                tiles.forEach((tile, index) => {
+                    tile.style.viewTransitionName = `tile-${index}`;
+                });
+
+                document.startViewTransition(() => applyFilter(value)).finished.finally(() => {
+                    tiles.forEach((tile) => {
+                        tile.style.viewTransitionName = "";
+                    });
+                });
+            });
+        });
+    }
+
+
+    // =================================
+    // VOLVER ARRIBA Y AÑO DEL PIE
+    // =================================
+
+    const toTop = document.getElementById("to-top");
+
+    if (toTop) {
+        toTop.addEventListener("click", () => {
+            window.scrollTo({ top: 0, behavior: reduceMotion.matches ? "auto" : "smooth" });
+        });
+    }
 
     const yearElement = document.getElementById("current-year");
 
