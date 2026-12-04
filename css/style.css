@@ -856,7 +856,7 @@ strong {
     z-index: 3;
     inset: 0;
     pointer-events: none;
-    transform: translateY(calc(var(--p, 0) * -55vh));
+    will-change: transform;
 }
 
 .bouquet .balloon {
@@ -871,8 +871,39 @@ strong {
 /* Globos que van saliendo desde abajo al hacer scroll */
 .rising .balloon {
     bottom: calc(var(--travel) * -1 + var(--rest, 0px));
-    transform: translateY(calc(var(--p, 0) * var(--travel) * -1));
     will-change: transform;
+}
+
+/* Scroll fluido: el navegador mueve los globos directamente con el scroll
+   (sin JavaScript). Los navegadores sin soporte usan el respaldo de script.js. */
+@supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+        .hero[data-scroll="leave"] .bouquet {
+            animation: bouquet-away linear both;
+            animation-timeline: scroll(root block);
+            animation-range: 0 90vh;
+        }
+
+        [data-scroll="enter"] {
+            view-timeline: --band-tl block;
+        }
+
+        [data-scroll="enter"] .rising .balloon {
+            animation: balloon-up linear both;
+            animation-timeline: --band-tl;
+            animation-range: cover 0% cover 50%;
+        }
+    }
+}
+
+@keyframes bouquet-away {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(0, -55vh, 0); }
+}
+
+@keyframes balloon-up {
+    from { transform: translate3d(0, 0, 0); }
+    to   { transform: translate3d(0, calc(var(--travel) * -1), 0); }
 }
 
 .is-paused .balloon svg,
@@ -2757,6 +2788,118 @@ strong {
         margin-top: 0;
     }
 }
+
+/* =========================================================
+   PORTADA EN MÓVIL: cabe en una pantalla
+   Título, texto, foto (ocupa el hueco que queda), botones y datos.
+   ========================================================= */
+
+@media (max-width: 760px) {
+    .hero {
+        display: flex;
+        min-height: 100svh;
+        flex-direction: column;
+        padding: calc(var(--header-h) + 18px) 0 calc(var(--scallop) + 22px);
+    }
+
+    .hero-layout {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .hero-content {
+        display: contents;
+    }
+
+    .hero h1 {
+        order: 1;
+        margin: 0;
+    }
+
+    .hero-text {
+        order: 2;
+        margin: 0;
+        font-size: 0.98rem;
+        line-height: 1.6;
+    }
+
+    .hero-visual {
+        order: 3;
+        width: 100%;
+        min-height: 170px;
+        flex: 1 1 0;
+        margin-top: 6px;
+    }
+
+    .hero-visual::before {
+        right: -10px;
+        bottom: -14px;
+        width: 38%;
+    }
+
+    .hero-photo {
+        position: absolute;
+        inset: 0;
+        aspect-ratio: auto;
+        border-width: 6px;
+    }
+
+    .hero .button-row {
+        order: 4;
+        gap: 10px;
+    }
+
+    .hero .button-row .button {
+        width: 100%;
+        min-height: 50px;
+    }
+
+    .hero-facts {
+        order: 5;
+        margin: 0;
+        padding-top: 14px;
+    }
+
+    .hero-visual .badge {
+        bottom: -18px;
+        left: -10px;
+        width: 84px;
+        height: 84px;
+    }
+
+    .hero-visual .badge .badge-heart {
+        font-size: 1.5rem;
+    }
+
+    .bouquet .balloon {
+        --scale: 0.42;
+    }
+
+    .bouquet .b-1 { top: -26px; right: 8px; }
+    .bouquet .b-2 { top: -8px;  right: 46px; }
+    .bouquet .b-3,
+    .bouquet .b-4 {
+        display: none;
+    }
+}
+
+/* Móviles bajitos: se quita la línea de datos para que todo quepa */
+@media (max-width: 760px) and (max-height: 740px) {
+    .hero-facts {
+        display: none;
+    }
+
+    .hero-visual {
+        min-height: 130px;
+    }
+
+    .hero-layout {
+        gap: 12px;
+    }
+}
+
 
 @media (max-width: 460px) {
     .button {

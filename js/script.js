@@ -90,53 +90,113 @@ document.addEventListener("DOMContentLoaded", () => {
     // =================================
 
     const scrollItems = Array.from(document.querySelectorAll("[data-scroll]"));
+    const nativeScrollAnimations = window.CSS && CSS.supports("animation-timeline: view()");
 
-    if (scrollItems.length && !reduceMotion.matches) {
-        const visible = new Set();
-        let ticking = false;
-
+    // Si el navegador anima con el scroll por sí solo (CSS), no hace falta script.
+    if (scrollItems.length && !reduceMotion.matches && !nativeScrollAnimations) {
         const clamp = (value) => Math.max(0, Math.min(1, value));
 
-        function updateScroll() {
-            ticking = false;
+        // Cada sección guarda qué mueve y cuánto, para no recalcularlo en cada frame.
+        const items = scrollItems.map((element) => {
+            const leave = element.dataset.scroll === "leave";
+            const targets = leave
+                ? Array.from(element.querySelectorAll(".bouquet"))
+                : Array.from(element.querySelectorAll(".rising .balloon"));
 
+            return {
+                element,
+                leave,
+                targets: targets.map((node) => ({ node, travel: 0 })),
+                target: 0,
+                current: 0,
+                visible: !supportsObserver
+            };
+        });
+
+        function measure() {
             const vh = window.innerHeight;
 
-            visible.forEach((element) => {
-                const rect = element.getBoundingClientRect();
-                const mode = element.dataset.scroll;
-
-                const progress = mode === "leave"
-                    ? clamp(-rect.top / (rect.height * 0.9))
-                    : clamp((vh - rect.top) / (vh * 0.75 + rect.height * 0.35));
-
-                element.style.setProperty("--p", progress.toFixed(4));
+            items.forEach((item) => {
+                item.targets.forEach((entry) => {
+                    entry.travel = item.leave
+                        ? vh * 0.55
+                        : parseFloat(getComputedStyle(entry.node).getPropertyValue("--travel")) || 0;
+                });
             });
         }
 
-        const requestUpdate = () => {
-            if (!ticking) {
-                ticking = true;
-                requestAnimationFrame(updateScroll);
+        let frame = 0;
+
+        function tick() {
+            frame = 0;
+
+            const vh = window.innerHeight;
+            let moving = false;
+
+            // 1) Leer todas las posiciones a la vez...
+            items.forEach((item) => {
+                if (!item.visible) {
+                    return;
+                }
+
+                const rect = item.element.getBoundingClientRect();
+
+                item.target = item.leave
+                    ? clamp(-rect.top / (rect.height * 0.9))
+                    : clamp((vh - rect.top) / (vh * 0.75 + rect.height * 0.35));
+            });
+
+            // 2) ...y después escribir solo transformaciones (sin recolocar la página).
+            items.forEach((item) => {
+                const gap = item.target - item.current;
+
+                if (Math.abs(gap) < 0.0005) {
+                    if (item.current === item.target) {
+                        return;
+                    }
+                    item.current = item.target;
+                } else {
+                    item.current += gap * 0.2;
+                    moving = true;
+                }
+
+                item.targets.forEach((entry) => {
+                    entry.node.style.transform = `translate3d(0, ${(-item.current * entry.travel).toFixed(2)}px, 0)`;
+                });
+            });
+
+            if (moving) {
+                frame = requestAnimationFrame(tick);
+            }
+        }
+
+        const requestTick = () => {
+            if (!frame) {
+                frame = requestAnimationFrame(tick);
             }
         };
 
         if (supportsObserver) {
             const scrollObserver = new IntersectionObserver((entries) => {
                 entries.forEach((entry) => {
-                    entry.isIntersecting ? visible.add(entry.target) : visible.delete(entry.target);
+                    const item = items.find((candidate) => candidate.element === entry.target);
+                    if (item) {
+                        item.visible = entry.isIntersecting;
+                    }
                 });
-                requestUpdate();
+                requestTick();
             }, { rootMargin: "20% 0px 20% 0px" });
 
             scrollItems.forEach((element) => scrollObserver.observe(element));
-        } else {
-            scrollItems.forEach((element) => visible.add(element));
         }
 
-        window.addEventListener("scroll", requestUpdate, { passive: true });
-        window.addEventListener("resize", requestUpdate);
-        requestUpdate();
+        measure();
+        window.addEventListener("scroll", requestTick, { passive: true });
+        window.addEventListener("resize", () => {
+            measure();
+            requestTick();
+        });
+        requestTick();
     }
 
 
